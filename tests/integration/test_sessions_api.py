@@ -167,3 +167,66 @@ class TestSessionsApiEndpoints:
 
         assert response.status_code == 410
         assert response.json()["detail"] == "Sessão expirada por inatividade."
+
+    @pytest.mark.asyncio
+    async def test_create_session_with_user_id(
+        self, async_client: AsyncClient, auth_headers: dict[str, str], mock_db: AsyncMock
+    ) -> None:
+        """POST /api/v1/sessions com user_id deve retornar user_id na resposta."""
+        response = await async_client.post(
+            "/api/v1/sessions",
+            headers=auth_headers,
+            json={"user_id": "42"},
+        )
+        assert response.status_code == 201
+        data = response.json()
+        assert data["user_id"] == "42"
+        assert mock_db.add.called
+
+    @pytest.mark.asyncio
+    async def test_list_sessions_by_user_id(
+        self, async_client: AsyncClient, auth_headers: dict[str, str], mock_db: AsyncMock
+    ) -> None:
+        """GET /api/v1/sessions?user_id=... deve retornar lista ordenada com título."""
+        now = datetime.now(UTC)
+        sid = uuid4()
+        s1 = ChatSession(id=sid, user_id="42", created_at=now, updated_at=now)
+        m1 = ChatMessage(session_id=sid, role="user", content="Qual a tabela de demanda?", created_at=now)
+
+        res_sessions = MagicMock()
+        res_sessions.scalars.return_value.all.return_value = [s1]
+        res_msgs = MagicMock()
+        res_msgs.scalars.return_value.all.return_value = [m1]
+        mock_db.execute.side_effect = [res_sessions, res_msgs]
+
+        response = await async_client.get("/api/v1/sessions?user_id=42", headers=auth_headers)
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) == 1
+        assert data[0]["id"] == str(sid)
+        assert data[0]["user_id"] == "42"
+        assert data[0]["title"] == "Qual a tabela de demanda?"
+
+    @pytest.mark.asyncio
+    async def test_delete_session_success_and_not_found(
+        self, async_client: AsyncClient, auth_headers: dict[str, str], mock_db: AsyncMock
+    ) -> None:
+        """DELETE /api/v1/sessions/{id} deve retornar 204 quando existe e 404 quando não existe."""
+        sid = uuid4()
+        now = datetime.now(UTC)
+        existing = ChatSession(id=sid, created_at=now, updated_at=now)
+
+        res_found = MagicMock()
+        res_found.scalar_one_or_none.return_value = existing
+        mock_db.execute.return_value = res_found
+
+        resp_ok = await async_client.delete(f"/api/v1/sessions/{sid}", headers=auth_headers)
+        assert resp_ok.status_code == 204
+        mock_db.delete.assert_awaited_once_with(existing)
+
+        res_none = MagicMock()
+        res_none.scalar_one_or_none.return_value = None
+        mock_db.execute.return_value = res_none
+
+        resp_404 = await async_client.delete(f"/api/v1/sessions/{uuid4()}", headers=auth_headers)
+        assert resp_404.status_code == 404
