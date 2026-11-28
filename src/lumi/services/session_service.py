@@ -31,25 +31,68 @@ class SessionService:
         self.session = session
         self.settings = settings or get_settings()
 
-    async def create_session(self, session_id: UUID | None = None) -> ChatSession:
+    async def create_session(
+        self,
+        session_id: UUID | None = None,
+        user_id: str | None = None,
+    ) -> ChatSession:
         """Cria uma nova sessão conversacional no banco de dados.
 
         Args:
             session_id: Identificador opcional da sessão (gera UUIDv4 se None).
+            user_id: Identificador opcional do usuário dono da sessão.
 
         Returns:
             ChatSession instanciada e persistida.
         """
         sid = session_id or uuid4()
+        normalized_user_id = user_id.strip() if user_id and user_id.strip() else None
         now = datetime.now(UTC)
         chat_session = ChatSession(
             id=sid,
+            user_id=normalized_user_id,
             created_at=now,
             updated_at=now,
         )
         self.session.add(chat_session)
         await self.session.flush()
         return chat_session
+
+    async def list_sessions(
+        self,
+        user_id: str | None = None,
+        limit: int = 50,
+    ) -> list[tuple[ChatSession, str]]:
+        """Lista sessões ordenadas por atualização mais recente com título derivado da 1ª mensagem."""
+        stmt = select(ChatSession)
+        if user_id and user_id.strip():
+            stmt = stmt.where(ChatSession.user_id == user_id.strip())
+        stmt = stmt.order_by(ChatSession.updated_at.desc()).limit(limit)
+
+        result = await self.session.execute(stmt)
+        sessions = list(result.scalars().all())
+        if not sessions:
+            return []
+
+        session_ids = [s.id for s in sessions]
+        msg_stmt = (
+            select(ChatMessage)
+            .where(ChatMessage.session_id.in_(session_ids), ChatMessage.role == "user")
+            .order_by(ChatMessage.created_at.asc())
+        )
+        msg_result = await self.session.execute(msg_stmt)
+        first_user_msg: dict[UUID, str] = {}
+        for msg in msg_result.scalars().all():
+            if msg.session_id not in first_user_msg and msg.content.strip():
+                first_user_msg[msg.session_id] = msg.content.strip()[:60]
+
+        return [(s, first_user_msg.get(s.id, "Conversa")) for s in sessions]
+
+    async def delete_session(self, session_id: UUID) -> None:
+        """Exclui permanentemente uma sessão (e suas mensagens via cascade)."""
+        chat_session = await self.get_session_or_raise(session_id, check_ttl=False)
+        await self.session.delete(chat_session)
+        await self.session.flush()
 
     async def get_session(self, session_id: UUID, check_ttl: bool = True) -> ChatSession | None:
         """Recupera uma sessão pelo identificador, opcionalmente validando TTL de inatividade.

@@ -3,15 +3,17 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lumi.api.deps import api_key_and_rate_limit, get_db
 from lumi.schemas.chat import SourceMetadata
 from lumi.schemas.session import (
     ChatMessageResponse,
+    SessionCreateRequest,
     SessionCreateResponse,
     SessionDetailResponse,
+    SessionSummaryResponse,
 )
 from lumi.services.session_service import (
     SessionExpiredError,
@@ -23,6 +25,40 @@ from lumi.services.session_service import (
 get_db_session = get_db
 
 router = APIRouter(tags=["Sessões v1"])
+
+
+@router.get(
+    "",
+    response_model=list[SessionSummaryResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Listagem de sessões conversacionais",
+    description="Lista sessões ordenadas por atualização mais recente, filtrando opcionalmente por user_id.",
+)
+@router.get(
+    "/",
+    response_model=list[SessionSummaryResponse],
+    status_code=status.HTTP_200_OK,
+    include_in_schema=False,
+)
+async def list_sessions(
+    _auth: Annotated[str, Depends(api_key_and_rate_limit)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    user_id: str | None = Query(default=None, max_length=128),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[SessionSummaryResponse]:
+    """Lista sessões do usuário ordenadas por atualização com título derivado."""
+    service = SessionService(session=db)
+    items = await service.list_sessions(user_id=user_id, limit=limit)
+    return [
+        SessionSummaryResponse(
+            id=chat_session.id,
+            user_id=chat_session.user_id,
+            title=title,
+            created_at=chat_session.created_at,
+            updated_at=chat_session.updated_at,
+        )
+        for chat_session, title in items
+    ]
 
 
 @router.post(
@@ -41,14 +77,45 @@ router = APIRouter(tags=["Sessões v1"])
 async def create_session(
     _auth: Annotated[str, Depends(api_key_and_rate_limit)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    payload: SessionCreateRequest | None = Body(default=None),
 ) -> SessionCreateResponse:
     """Cria uma nova sessão e persiste no banco de dados."""
     service = SessionService(session=db)
-    chat_session = await service.create_session()
+    chat_session = await service.create_session(
+        user_id=payload.user_id if payload else None,
+    )
     return SessionCreateResponse(
         id=chat_session.id,
+        user_id=chat_session.user_id,
         created_at=chat_session.created_at,
     )
+
+
+@router.delete(
+    "/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Exclusão de sessão conversacional",
+    description="Remove permanentemente uma sessão de chat e seu histórico de mensagens.",
+    responses={
+        status.HTTP_204_NO_CONTENT: {"description": "Sessão excluída com sucesso"},
+        status.HTTP_404_NOT_FOUND: {"description": "Sessão não encontrada"},
+    },
+)
+async def delete_session(
+    session_id: UUID,
+    _auth: Annotated[str, Depends(api_key_and_rate_limit)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    """Exclui uma sessão pelo identificador."""
+    service = SessionService(session=db)
+    try:
+        await service.delete_session(session_id)
+    except SessionNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Sessão {session_id} não encontrada.",
+        ) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(
