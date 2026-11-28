@@ -66,8 +66,62 @@ class TestSessionServiceCreation:
         session = await session_service.create_session(session_id=custom_id)
 
         assert session.id == custom_id
+        assert session.user_id is None
         mock_db.add.assert_called_once_with(session)
         mock_db.flush.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_create_session_with_user_id(
+        self, session_service: SessionService, mock_db: AsyncMock
+    ) -> None:
+        """Valida vinculação opcional de user_id normalizado ao criar sessão."""
+        session = await session_service.create_session(user_id="  user-42  ")
+        assert session.user_id == "user-42"
+        mock_db.add.assert_called_once_with(session)
+
+    @pytest.mark.asyncio
+    async def test_list_sessions_derives_title_and_fallback(
+        self, session_service: SessionService, mock_db: AsyncMock
+    ) -> None:
+        """Valida list_sessions derivando título da 1ª mensagem do usuário ou 'Conversa'."""
+        now = datetime.now(UTC)
+        s1 = ChatSession(id=uuid4(), user_id="42", created_at=now, updated_at=now)
+        s2 = ChatSession(id=uuid4(), user_id="42", created_at=now, updated_at=now - timedelta(minutes=5))
+        m1 = ChatMessage(session_id=s1.id, role="user", content="Qual a demanda de 10 apartamentos?", created_at=now)
+
+        res_sessions = MagicMock()
+        res_sessions.scalars.return_value.all.return_value = [s1, s2]
+        res_msgs = MagicMock()
+        res_msgs.scalars.return_value.all.return_value = [m1]
+        mock_db.execute.side_effect = [res_sessions, res_msgs]
+
+        items = await session_service.list_sessions(user_id="42")
+        assert len(items) == 2
+        assert items[0] == (s1, "Qual a demanda de 10 apartamentos?")
+        assert items[1] == (s2, "Conversa")
+
+    @pytest.mark.asyncio
+    async def test_delete_session_success_and_not_found(
+        self, session_service: SessionService, mock_db: AsyncMock
+    ) -> None:
+        """Valida exclusão de sessão existente (mesmo expirada) e erro 404 quando ausente."""
+        sid = uuid4()
+        expired = datetime.now(UTC) - timedelta(hours=5)
+        existing = ChatSession(id=sid, created_at=expired, updated_at=expired)
+
+        res_found = MagicMock()
+        res_found.scalar_one_or_none.return_value = existing
+        mock_db.execute.return_value = res_found
+
+        await session_service.delete_session(sid)
+        mock_db.delete.assert_awaited_once_with(existing)
+        mock_db.flush.assert_awaited_once()
+
+        res_none = MagicMock()
+        res_none.scalar_one_or_none.return_value = None
+        mock_db.execute.return_value = res_none
+        with pytest.raises(SessionNotFoundError):
+            await session_service.delete_session(uuid4())
 
 
 class TestSessionServiceRetrieval:
