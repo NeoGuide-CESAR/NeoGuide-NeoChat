@@ -77,7 +77,7 @@ async def list_sessions(
 async def create_session(
     _auth: Annotated[str, Depends(api_key_and_rate_limit)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    payload: SessionCreateRequest | None = Body(default=None),
+    payload: Annotated[SessionCreateRequest | None, Body()] = None,
 ) -> SessionCreateResponse:
     """Cria uma nova sessão e persiste no banco de dados."""
     service = SessionService(session=db)
