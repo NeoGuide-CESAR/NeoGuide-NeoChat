@@ -98,6 +98,31 @@ jobs:
             docker compose down
             docker compose up -d --build --remove-orphans
 
+            echo "=== Aguardando PostgreSQL (lumi-db) ficar pronto ==="
+            for i in $(seq 1 30); do
+              if docker compose exec -T lumi-db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null 2>&1; then
+                break
+              fi
+              if [ "$i" -eq 30 ]; then
+                echo "Erro: lumi-db não ficou pronto a tempo!"
+                exit 1
+              fi
+              sleep 1
+            done
+
+            echo "=== Aplicando migrações Alembic (idempotente para banco novo ou legado) ==="
+            HAS_TABLES=$(docker compose exec -T lumi-db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"SELECT to_regclass('public.chat_sessions') IS NOT NULL;\"" | tr -d '[:space:]')
+            HAS_ALEMBIC=$(docker compose exec -T lumi-db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"SELECT to_regclass('public.alembic_version') IS NOT NULL;\"" | tr -d '[:space:]')
+            ALEMBIC_REV=""
+            if [ "$HAS_ALEMBIC" = "t" ]; then
+              ALEMBIC_REV=$(docker compose exec -T lumi-db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"SELECT version_num FROM alembic_version LIMIT 1;\"" | tr -d '[:space:]')
+            fi
+            if [ "$HAS_TABLES" = "t" ] && [ -z "$ALEMBIC_REV" ]; then
+              echo "Banco legado sem versão Alembic detectado — marcando 0001_initial_schema..."
+              docker compose exec -T lumi-api uv run --no-sync alembic stamp 0001_initial_schema
+            fi
+            docker compose exec -T lumi-api uv run --no-sync alembic upgrade head
+
             echo "=== Limpando imagens antigas sem uso ==="
             docker image prune -f
 
