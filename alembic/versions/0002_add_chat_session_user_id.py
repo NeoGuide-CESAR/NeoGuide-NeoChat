@@ -8,8 +8,6 @@ Create Date: 2026-11-28 11:40:00.000000
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
-
 from alembic import op
 
 revision: str = "0002_add_chat_session_user_id"
@@ -19,18 +17,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "chat_sessions",
-        sa.Column("user_id", sa.String(128), nullable=True),
-    )
-    op.create_index(
-        "ix_chat_sessions_user_id",
-        "chat_sessions",
-        ["user_id"],
-        unique=False,
+    op.execute("ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS user_id VARCHAR(128)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_chat_sessions_user_id ON chat_sessions (user_id)"
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_chat_sessions_user_id", table_name="chat_sessions")
-    op.drop_column("chat_sessions", "user_id")
+    op.execute("DROP INDEX IF EXISTS ix_chat_sessions_user_id")
+    op.execute("ALTER TABLE chat_sessions DROP COLUMN IF EXISTS user_id")
