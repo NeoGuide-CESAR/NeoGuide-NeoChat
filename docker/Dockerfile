@@ -28,8 +28,9 @@ COPY pyproject.toml uv.lock ./
 # Instalar dependências sem instalar o projeto (otimização de cache de camadas)
 RUN uv sync --frozen --no-install-project --no-dev
 
-# Copiar o restante do código fonte da aplicação
-COPY README.md ./
+# Copiar o restante do código fonte e migrações da aplicação
+COPY README.md alembic.ini ./
+COPY alembic/ ./alembic/
 COPY src/ ./src/
 
 # Instalar o pacote lumi no ambiente
