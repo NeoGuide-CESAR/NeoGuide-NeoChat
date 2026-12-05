@@ -12,6 +12,7 @@ from lumi.rag.llm_factory import (
     get_fast_llm,
     get_fast_llm_chain,
     get_llm,
+    get_llm_chain,
     validate_embedding_dimension,
 )
 
@@ -154,11 +155,16 @@ def test_validate_embedding_dimension(mock_settings: Settings) -> None:
 
 
 def test_settings_fast_model_and_thinking_defaults() -> None:
-    """Valida defaults de modelo rápido, thinking_level, max_retries e timeout em Settings."""
+    """Valida defaults de modelo rápido, thinking_level, max_output_tokens, retries e timeout."""
     settings = Settings(_env_file=None)
+    assert settings.debug is False
+    assert settings.top_k_retrieval == 5
+    assert settings.reranker_enabled is False
     assert settings.gemini_fast_model == "gemini-3.5-flash-lite"
     assert settings.gemini_thinking_level == "low"
-    assert settings.gemini_fast_thinking_level is None
+    assert settings.gemini_fast_thinking_level == "minimal"
+    assert settings.gemini_max_output_tokens == 1280
+    assert settings.gemini_fast_max_output_tokens == 128
     assert settings.gemini_max_retries == 1
     assert settings.gemini_timeout == 60.0
 
@@ -216,15 +222,16 @@ def test_get_fast_llm_and_chain_gemini() -> None:
     fast_llm = get_fast_llm(provider="gemini", settings=settings)
     assert isinstance(fast_llm, ChatGoogleGenerativeAI)
     assert fast_llm.model == "gemini-3.5-flash-lite"
-    assert fast_llm.reasoning_effort is None
+    assert fast_llm.reasoning_effort == "minimal"
+    assert fast_llm.max_output_tokens == 128
 
-    settings_with_fast_thinking = Settings(
+    settings_without_fast_thinking = Settings(
         _env_file=None,
         gemini_api_key="mock-gemini-api-key",
-        gemini_fast_thinking_level="minimal",
+        gemini_fast_thinking_level=None,
     )
-    fast_llm_min = get_fast_llm(provider="gemini", settings=settings_with_fast_thinking)
-    assert fast_llm_min.reasoning_effort == "minimal"
+    fast_llm_none = get_fast_llm(provider="gemini", settings=settings_without_fast_thinking)
+    assert fast_llm_none.reasoning_effort is None
 
     fast_chain = get_fast_llm_chain(provider="gemini", settings=settings)
     assert [m.model for m in fast_chain] == [
@@ -232,11 +239,41 @@ def test_get_fast_llm_and_chain_gemini() -> None:
         "gemini-3.8-flash",
         "gemini-3.7-flash",
     ]
+    assert all(m.max_output_tokens == 128 for m in fast_chain)
+    assert all(m.reasoning_effort == "minimal" for m in fast_chain)
 
     # Claude mantém o comportamento padrão
     fast_claude = get_fast_llm(provider="claude", settings=settings)
     assert isinstance(fast_claude, ChatAnthropic)
     assert fast_claude.model == settings.anthropic_model
+
+
+def test_get_llm_and_chains_apply_and_override_max_output_tokens() -> None:
+    """Valida aplicação de max_output_tokens padrão e override explícito via kwargs."""
+    settings = Settings(
+        _env_file=None,
+        gemini_api_key="mock-gemini-api-key",
+    )
+
+    main_llm = get_llm(provider="gemini", settings=settings)
+    assert isinstance(main_llm, ChatGoogleGenerativeAI)
+    assert main_llm.max_output_tokens == 1280
+
+    main_chain = get_llm_chain(provider="gemini", settings=settings)
+    assert len(main_chain) == 3
+    assert all(m.max_output_tokens == 1280 for m in main_chain)
+
+    # Override explícito via kwargs deve prevalecer no modelo e na cadeia
+    custom_main = get_llm(provider="gemini", settings=settings, max_output_tokens=2048)
+    assert custom_main.max_output_tokens == 2048
+
+    custom_fast = get_fast_llm(provider="gemini", settings=settings, max_output_tokens=256)
+    assert custom_fast.max_output_tokens == 256
+
+    custom_fast_chain = get_fast_llm_chain(
+        provider="gemini", settings=settings, max_output_tokens=512
+    )
+    assert all(m.max_output_tokens == 512 for m in custom_fast_chain)
 
 
 def test_extract_text_content_edge_cases() -> None:

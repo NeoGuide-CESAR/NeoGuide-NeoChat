@@ -19,10 +19,14 @@ def test_settings_defaults() -> None:
     assert settings.api_port == 8000
     assert "postgresql+asyncpg" in settings.database_url
     assert settings.similarity_threshold == 0.70
-    assert settings.top_k_retrieval == 10
-    assert settings.reranker_enabled is True
+    assert settings.debug is False
+    assert settings.top_k_retrieval == 5
+    assert settings.reranker_enabled is False
     assert settings.reranker_top_n == 5
     assert settings.query_rewriter_enabled is True
+    assert settings.gemini_fast_thinking_level == "minimal"
+    assert settings.gemini_max_output_tokens == 1280
+    assert settings.gemini_fast_max_output_tokens == 128
 
 
 @pytest.mark.asyncio

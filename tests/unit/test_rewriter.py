@@ -197,3 +197,42 @@ class TestQueryRewriterExecution:
         rewriter = QueryRewriter(settings=settings)
         assert isinstance(rewriter.llm, ChatGoogleGenerativeAI)
         assert rewriter.llm.model == "gemini-3.5-flash-lite"
+
+    @pytest.mark.asyncio
+    async def test_rewrite_limits_history_to_last_4_messages_and_truncates_long_ai_message(
+        self,
+        mock_llm: MagicMock,
+    ) -> None:
+        """Limita histórico aos últimos 4 itens e trunca AIMessage > 300 chars sem mutar originais."""
+        mock_response = MagicMock()
+        mock_response.content = "Consulta contextualizada sobre DIS-NOR-030"
+        mock_llm.ainvoke.return_value = mock_response
+
+        long_ai_text = "A" * 298 + "   " + "B" * 100
+        short_ai_text = "Resposta curta dentro do limite."
+        chat_history = [
+            HumanMessage(content="Turno 1 humano (deve ficar fora)"),
+            AIMessage(content="Turno 1 IA (deve ficar fora)"),
+            HumanMessage(content="Turno 2 humano"),
+            AIMessage(content=long_ai_text),
+            HumanMessage(content="Turno 3 humano"),
+            AIMessage(content=short_ai_text),
+        ]
+
+        rewriter = QueryRewriter(llm=mock_llm, settings=Settings(query_rewriter_enabled=True))
+        result = await rewriter.rewrite(query="E no caso de 40 unidades?", chat_history=chat_history)
+
+        assert result == "Consulta contextualizada sobre DIS-NOR-030"
+        sent_messages = mock_llm.ainvoke.call_args.args[0]
+        # SystemMessage + 4 últimos itens do histórico + HumanMessage da pergunta atual
+        assert len(sent_messages) == 6
+        history_sent = sent_messages[1:5]
+        assert history_sent[0].content == "Turno 2 humano"
+        assert isinstance(history_sent[1], AIMessage)
+        assert history_sent[1].content == ("A" * 298) + "..."
+        assert history_sent[2].content == "Turno 3 humano"
+        assert history_sent[3].content == short_ai_text
+
+        # Garante que os objetos originais de chat_history não foram mutados
+        assert len(chat_history) == 6
+        assert chat_history[3].content == long_ai_text

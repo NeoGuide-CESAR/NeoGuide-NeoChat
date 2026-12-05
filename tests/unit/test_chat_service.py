@@ -635,7 +635,7 @@ class TestChatServiceSync:
         assert orchestrator.reranker is not None
         assert isinstance(orchestrator.reranker.llm, ChatGoogleGenerativeAI)
         assert orchestrator.reranker.llm.model == "gemini-3.5-flash-lite"
-        assert orchestrator.reranker.llm.reasoning_effort is None
+        assert orchestrator.reranker.llm.reasoning_effort == "minimal"
 
         assert orchestrator.rewriter is not None
         assert isinstance(orchestrator.rewriter.llm, ChatGoogleGenerativeAI)

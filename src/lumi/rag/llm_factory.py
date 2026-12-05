@@ -108,6 +108,14 @@ def _build_llm(
             if configured_thinking is not None:
                 kwargs["thinking_level"] = configured_thinking
 
+        configured_max_tokens = (
+            resolved_settings.gemini_fast_max_output_tokens
+            if use_fast_model
+            else resolved_settings.gemini_max_output_tokens
+        )
+        if configured_max_tokens is not None:
+            kwargs.setdefault("max_output_tokens", configured_max_tokens)
+
         # Falha rápida no SDK para que erros 503/timeout acionem imediatamente a cadeia de fallback
         kwargs.setdefault("max_retries", resolved_settings.gemini_max_retries)
         if resolved_settings.gemini_timeout is not None:
