@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import structlog
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
 from lumi.core.config import Settings, get_settings
 from lumi.rag.llm_factory import (
@@ -109,9 +109,18 @@ class QueryRewriter:
             history_length=len(chat_history),
         )
 
+        compacted_history: list[BaseMessage] = []
+        for msg in chat_history[-4:]:
+            if isinstance(msg, AIMessage):
+                text = extract_text_content(msg.content)
+                if len(text) > 300:
+                    compacted_history.append(AIMessage(content=f"{text[:300].rstrip()}..."))
+                    continue
+            compacted_history.append(msg)
+
         messages: list[BaseMessage] = [
             SystemMessage(content=REWRITER_SYSTEM_PROMPT),
-            *chat_history,
+            *compacted_history,
             HumanMessage(content=f"Pergunta a reformular: {stripped_query}"),
         ]
 

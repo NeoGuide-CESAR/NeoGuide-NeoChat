@@ -92,6 +92,12 @@ jobs:
             upsert_env "GEMINI_MODEL" "$GEMINI_MODEL"
             upsert_env "GEMINI_FAST_MODEL" "$GEMINI_FAST_MODEL"
             upsert_env "GEMINI_THINKING_LEVEL" "$GEMINI_THINKING_LEVEL"
+            upsert_env "DEBUG" "false"
+            upsert_env "GEMINI_FAST_THINKING_LEVEL" "minimal"
+            upsert_env "TOP_K_RETRIEVAL" "5"
+            upsert_env "RERANKER_ENABLED" "false"
+            upsert_env "GEMINI_MAX_OUTPUT_TOKENS" "1280"
+            upsert_env "GEMINI_FAST_MAX_OUTPUT_TOKENS" "128"
             chmod 600 .env
 
             echo "=== Subindo containers NeoChat com Docker Compose ==="

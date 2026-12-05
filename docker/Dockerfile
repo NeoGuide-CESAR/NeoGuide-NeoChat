@@ -43,5 +43,5 @@ USER appuser
 
 EXPOSE 8000
 
-# Comando padrão para ambiente de desenvolvimento com live reload
-CMD ["uv", "run", "uvicorn", "src.lumi.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# Comando padrão de execução da API em container sem reload automático
+CMD ["uv", "run", "--no-sync", "uvicorn", "src.lumi.main:app", "--host", "0.0.0.0", "--port", "8000"]
