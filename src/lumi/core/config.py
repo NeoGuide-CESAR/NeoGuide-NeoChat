@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     environment: str = Field(default="development", description="Ambiente de execução")
     api_host: str = Field(default="0.0.0.0", description="Host da API")
     api_port: int = Field(default=8000, description="Porta da API")
-    debug: bool = Field(default=True, description="Modo debug")
+    debug: bool = Field(default=False, description="Modo debug")
     log_level: str = Field(default="INFO", description="Nível de logging")
     cors_origins: list[str] = Field(
         default=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -55,8 +55,18 @@ class Settings(BaseSettings):
         description="Nível de raciocínio (thinking_level) para modelos Gemini 3+",
     )
     gemini_fast_thinking_level: Literal["minimal", "low", "medium", "high"] | None = Field(
-        default=None,
+        default="minimal",
         description="Nível de raciocínio opcional para o modelo rápido (Gemini 3+)",
+    )
+    gemini_max_output_tokens: int | None = Field(
+        default=1280,
+        gt=0,
+        description="Limite máximo de tokens de saída do modelo principal",
+    )
+    gemini_fast_max_output_tokens: int | None = Field(
+        default=128,
+        gt=0,
+        description="Limite máximo de tokens de saída do modelo rápido (rewriter/reranker)",
     )
     gemini_max_retries: int = Field(
         default=1,
@@ -87,9 +97,9 @@ class Settings(BaseSettings):
     similarity_threshold: float = Field(
         default=0.70, description="Threshold mínimo de similaridade de cosseno"
     )
-    top_k_retrieval: int = Field(default=10, description="Número de chunks retornados no retrieval")
+    top_k_retrieval: int = Field(default=5, description="Número de chunks retornados no retrieval")
     reranker_enabled: bool = Field(
-        default=True, description="Habilitar reranker cross-encoder/listwise"
+        default=False, description="Habilitar reranker cross-encoder/listwise"
     )
     reranker_top_n: int = Field(
         default=5, description="Número de chunks preservados após reranking"

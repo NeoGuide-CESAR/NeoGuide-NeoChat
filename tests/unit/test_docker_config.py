@@ -14,6 +14,8 @@ def test_dockerfile_exists_and_valid() -> None:
     assert "uv sync" in content
     assert "EXPOSE 8000" in content
     assert "CMD" in content
+    assert "--no-sync" in content
+    assert "--reload" not in content
 
 
 def test_init_sql_exists_and_valid() -> None:
