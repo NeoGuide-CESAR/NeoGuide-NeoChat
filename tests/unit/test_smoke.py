@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 
 from lumi import __version__
-from lumi.core.config import get_settings
+from lumi.core.config import Settings
 
 
 def test_package_version() -> None:
@@ -14,7 +14,7 @@ def test_package_version() -> None:
 
 def test_settings_defaults() -> None:
     """Valida se as configurações padrões do Settings estão corretas."""
-    settings = get_settings()
+    settings = Settings(_env_file=None)
     assert settings.environment == "development"
     assert settings.api_port == 8000
     assert "postgresql+asyncpg" in settings.database_url
